@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timed Multiplication Grid</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script>
+  (function() {
+    const saved = localStorage.getItem('theme');
+    const theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.setAttribute('data-theme', theme);
+  })();
+</script>
+<style>
+  :root {
+    --ink: #20233f;
+    --muted: #6b6f95;
+    --grid-line: rgba(90,100,180,0.35);
+    --correct-bg: rgba(40,190,110,0.16);
+    --correct-text: #1f8a4c;
+    --error-bg: rgba(255,80,80,0.16);
+    --error-text: #d23f3f;
+    --accent: #4f6df0;
+    --accent-glow: rgba(79,109,240,0.35);
+    --bg-gradient: linear-gradient(135deg, #eef1fb 0%, #e2e7fb 50%, #eef0fc 100%);
+    --surface: rgba(255,255,255,0.65);
+    --grid-surface: rgba(255,255,255,0.65);
+    --surface-hover: rgba(255,255,255,0.85);
+    --border: rgba(110,120,200,0.28);
+    --hover-bg: rgba(255,255,255,0.9);
+    --th-bg: rgba(120,140,230,0.10);
+    --th-corner-bg: rgba(120,140,230,0.20);
+    --focus-bg: rgba(79,109,240,0.14);
+    --overlay-bg: rgba(30,32,70,0.35);
+    --shadow: 0 8px 30px rgba(80,90,160,0.18);
+    --radius: 18px;
+    --star-opacity: 0;
+    --star-fade: linear-gradient(black, black);
+    --cell-bg: rgba(255,255,255,0.3);
+    --cell-blur: 3px;
+    --blur: 16px;
+    --heading-gradient: none;
+    --heading-color: var(--ink);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --ink: #f2f3fb;
+    --muted: #a3a8d0;
+    --grid-line: rgba(255,255,255,0.14);
+    --correct-bg: rgba(70,220,150,0.16);
+    --correct-text: #7bf0b0;
+    --error-bg: rgba(255,90,90,0.20);
+    --error-text: #ff9a9a;
+    --accent: #6c8dff;
+    --accent-glow: rgba(108,141,255,0.5);
+    --bg-gradient:
+      radial-gradient(ellipse 1500px 850px at 24% -5%, rgba(95,125,255,0.6) 0%, transparent 62%),
+      radial-gradient(ellipse 1300px 850px at 100% 8%, rgba(75,105,250,0.5) 0%, transparent 62%),
+      radial-gradient(ellipse 1200px 800px at 55% 40%, rgba(90,115,250,0.3) 0%, transparent 65%),
+      radial-gradient(ellipse 1700px 1300px at -5% 108%, rgba(165,50,150,0.6) 0%, rgba(110,50,190,0.35) 40%, transparent 75%),
+      linear-gradient(180deg, #202a70 0%, #1b2464 22%, #161f56 45%, #121a48 68%, #0d1436 100%);
+    --surface: linear-gradient(155deg, rgba(150,160,255,0.2) 0%, rgba(110,120,235,0.09) 100%);
+    --grid-surface: linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.05) 100%);
+    --surface-hover: rgba(160,170,255,0.2);
+    --border: rgba(255,255,255,0.16);
+    --hover-bg: rgba(160,155,255,0.14);
+    --th-bg: rgba(255,255,255,0.05);
+    --th-corner-bg: rgba(255,255,255,0.10);
+    --focus-bg: rgba(108,141,255,0.18);
+    --overlay-bg: rgba(6,7,20,0.6);
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --radius: 18px;
+    --star-opacity: 0.95;
+    --star-fade: radial-gradient(ellipse 1300px 1000px at 14% 0%, black 0%, black 35%, rgba(0,0,0,0.55) 55%, transparent 85%);
+    --cell-bg: rgba(255,255,255,0.05);
+    --cell-blur: 10px;
+    --blur: 22px;
+    --heading-gradient: linear-gradient(180deg, #ffffff 0%, #c2c9f5 100%);
+    --heading-color: #93b4ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
+    background: var(--bg-gradient);
+    background-attachment: fixed;
+    color: var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 12px 60px;
+    margin: 0;
+    position: relative;
+    transition: background 0.3s, color 0.2s;
+  }
+  #starCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: var(--star-opacity);
+    -webkit-mask-image: var(--star-fade);
+    mask-image: var(--star-fade);
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 0.3s;
+  }
+  body > * { position: relative; z-index: 1; }
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    max-width: 760px;
+    margin: 0 0 6px;
+  }
+  h1 {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+    margin: 0;
+    text-align: left;
+  }
+  .topbar-icons {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .icon-btn {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    color: var(--ink);
+    opacity: 0.85;
+  }
+  .icon-btn:hover {
+    background: none;
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+  .avatar {
+    position: relative;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    overflow: hidden;
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .avatar-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  :root[data-theme="dark"] .modal h2,
+  :root[data-theme="dark"] .leaderboard-card h2,
+  :root[data-theme="dark"] .timer-value {
+    background-image: var(--heading-gradient);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  :root[data-theme="dark"] h1 {
+    color: var(--heading-color);
+  }
+  .subtitle {
+    color: var(--muted);
+    margin-bottom: 18px;
+    font-size: 0.95rem;
+  }
+  .timer-row {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 18px;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .toolbar.bottom-toolbar {
+    margin-top: 18px;
+    margin-bottom: 0;
+  }
+  .timer {
+    font-size: 3.6rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 10px 32px;
+    min-width: 280px;
+    text-align: center;
+    transition: box-shadow 0.2s, border-color 0.2s;
+  }
+  .timer.running {
+    border-color: var(--accent);
+    box-shadow: var(--shadow), 0 0 0 3px var(--accent-glow);
+  }
+  .stat {
+    font-size: 0.95rem;
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    box-shadow: var(--shadow);
+    padding: 6px 14px;
+  }
+  button {
+    font-size: 0.95rem;
+    padding: 8px 18px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background 0.15s, box-shadow 0.15s, transform 0.1s;
+  }
+  button:hover { background: var(--hover-bg); transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button:focus-visible,
+  select:focus-visible {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: var(--shadow), 0 0 0 3px var(--accent-glow);
+  }
+  label.size-label {
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select {
+    padding: 6px 10px;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+  }
+  /* The native option list is rendered by the OS on a light background
+     regardless of page theme, so force readable dark text there always. */
+  select option {
+    color: #1a1a1a;
+    background: #fff;
+  }
+
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--grid-surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    box-shadow: var(--shadow);
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  th, td {
+    border: 1px solid var(--grid-line);
+    width: 44px;
+    height: 40px;
+    text-align: center;
+    padding: 0;
+  }
+  td {
+    background: var(--cell-bg);
+    backdrop-filter: blur(var(--cell-blur)) saturate(1.4) brightness(1.1);
+    -webkit-backdrop-filter: blur(var(--cell-blur)) saturate(1.4) brightness(1.1);
+  }
+  th {
+    background: var(--th-bg);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  th.corner {
+    background: var(--th-corner-bg);
+  }
+  td input {
+    width: 100%;
+    height: 100%;
+    border: none;
+    text-align: center;
+    font-size: 1rem;
+    background: transparent;
+    outline: none;
+    font-family: inherit;
+    color: var(--ink);
+  }
+  td input:focus {
+    background: var(--focus-bg);
+  }
+  td.correct input {
+    background: var(--correct-bg);
+    color: var(--correct-text);
+    font-weight: 600;
+    text-shadow: 0 0 12px var(--correct-bg);
+  }
+  td.error input {
+    background: var(--error-bg);
+    animation: shake 0.25s;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+  }
+
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--overlay-bg);
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #overlay.show { display: flex; }
+  .modal {
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    color: var(--ink);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    border-radius: var(--radius);
+    padding: 28px 36px;
+    text-align: center;
+    max-width: 320px;
+  }
+  .modal h2 { margin-top: 0; }
+  .modal .final-time {
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 10px 0;
+  }
+  .modal .name-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 16px 0;
+  }
+  .modal input[type="text"] {
+    font-size: 1rem;
+    padding: 8px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    text-align: center;
+    font-family: inherit;
+  }
+  .modal input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+  }
+  .modal .submit-status {
+    min-height: 1.2em;
+    font-size: 0.85rem;
+    color: var(--correct-text);
+  }
+  .modal .submit-status.error { color: var(--error-text); }
+  .modal .modal-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  #leaderboardView {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    width: 100%;
+    max-width: 480px;
+  }
+  #leaderboardView.show { display: flex; }
+  body.leaderboard-open .toolbar,
+  body.leaderboard-open #gridWrap {
+    display: none;
+  }
+  .leaderboard-card {
+    background: var(--surface);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    color: var(--ink);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 20px 24px;
+    width: 100%;
+  }
+  .leaderboard-card h2 {
+    text-align: center;
+    margin-top: 0;
+  }
+  .leaderboard-size-note {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 14px;
+  }
+  table.leaderboard-table {
+    width: 100%;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border: none;
+    border-radius: 0;
+  }
+  table.leaderboard-table th, table.leaderboard-table td {
+    width: auto;
+    height: auto;
+    padding: 8px 6px;
+    font-size: 0.95rem;
+  }
+  table.leaderboard-table td.rank { font-weight: 700; width: 40px; }
+  table.leaderboard-table td.score-cell { font-variant-numeric: tabular-nums; font-weight: 600; }
+  table.leaderboard-table td.time-cell { font-variant-numeric: tabular-nums; color: var(--accent); font-weight: 600; }
+  .leaderboard-empty, .leaderboard-error {
+    text-align: center;
+    color: var(--muted);
+    padding: 20px 0;
+  }
+  .leaderboard-error { color: var(--error-text); }
+  #backToGridBtn {
+    display: block;
+    margin: 16px auto 0;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="starCanvas"></canvas>
+
+<div class="topbar">
+  <button class="icon-btn" id="hamburgerBtn" aria-label="Menu">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <h1>Timed multiplication grid</h1>
+  <div class="topbar-icons">
+    <button class="icon-btn" aria-label="Search">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    </button>
+    <button class="icon-btn" aria-label="Apps">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+    </button>
+    <div class="avatar">
+      <svg class="avatar-fallback" viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v3h20v-3c0-3.33-6.67-5-10-5z"/></svg>
+      <img class="avatar-img" src="profile.jpg" alt="Profile" onerror="this.remove()">
+    </div>
+  </div>
+</div>
+<div class="subtitle">Fill in the product for every row &times; column pair. The clock starts on your first answer.</div>
+
+<div class="timer-row">
+  <div class="timer" id="timer"><span class="timer-value" id="timerValue">00:00.0</span></div>
+</div>
+
+<div class="toolbar">
+  <div class="stat">Score: <span id="score">0</span>/<span id="scoreTotal">144</span></div>
+  <div class="stat">Mistakes: <span id="mistakes">0</span></div>
+  <div class="stat">Progress: <span id="progress">0</span>/<span id="total">144</span></div>
+  <label class="size-label">Grid size
+    <select id="gridSize">
+      <option value="10">10 x 10</option>
+      <option value="12" selected>12 x 12</option>
+      <option value="15">15 x 15</option>
+    </select>
+  </label>
+</div>
+
+<div id="gridWrap"></div>
+
+<div class="toolbar bottom-toolbar">
+  <label class="size-label">Difficulty
+    <select id="difficulty">
+      <option value="easy" selected>Easy</option>
+      <option value="hard">Hard</option>
+    </select>
+  </label>
+  <button id="resetBtn">Reset</button>
+  <button id="randomizeBtn">Randomise</button>
+  <button id="showLeaderboardBtn">Leaderboard</button>
+  <button id="themeToggleBtn">🌙 Dark</button>
+</div>
+
+<div id="leaderboardView">
+  <div class="leaderboard-card">
+    <h2>🏆 Top 10</h2>
+    <div class="leaderboard-size-note" id="leaderboardSizeNote">12 x 12 grid</div>
+    <table class="leaderboard-table" id="leaderboardTable">
+      <thead>
+        <tr><th>#</th><th>Name</th><th>Score</th><th>Time</th></tr>
+      </thead>
+      <tbody id="leaderboardBody"></tbody>
+    </table>
+    <div class="leaderboard-empty" id="leaderboardEmpty" style="display:none;">No scores yet — be the first!</div>
+    <div class="leaderboard-error" id="leaderboardError" style="display:none;"></div>
+  </div>
+  <button id="backToGridBtn">Back to Grid</button>
+</div>
+
+<div id="overlay">
+  <div class="modal">
+    <h2>Grid Complete!</h2>
+    <div class="final-time" id="finalTime">00:00.0</div>
+    <div>Score: <span id="finalScore">0</span>/<span id="finalScoreTotal">144</span></div>
+    <div>Mistakes: <span id="finalMistakes">0</span></div>
+
+    <div class="name-form">
+      <input type="text" id="playerNameInput" placeholder="Enter your first name" maxlength="20">
+      <button id="submitScoreBtn">Submit Score</button>
+      <div class="submit-status" id="submitStatus"></div>
+    </div>
+
+    <div class="modal-actions">
+      <button id="playAgainBtn">Play Again</button>
+      <button id="viewLeaderboardBtn">View Leaderboard</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- Supabase setup ---
+  // Create a free project at https://supabase.com, then run this SQL in the SQL editor:
+  //
+  //   create table leaderboard (
+  //     id uuid primary key default gen_random_uuid(),
+  //     name text not null,
+  //     time_ms integer not null,
+  //     grid_size integer not null,
+  //     mode text not null default 'easy',
+  //     score integer not null default 0,
+  //     created_at timestamptz not null default now()
+  //   );
+  //   alter table leaderboard enable row level security;
+  //   create policy "public read" on leaderboard for select using (true);
+  //   create policy "public insert" on leaderboard for insert with check (true);
+  //
+  // If you already created the table before difficulty levels existed, run instead:
+  //   alter table leaderboard add column mode text not null default 'easy';
+  //   alter table leaderboard add column score integer not null default 0;
+  //
+  // Then paste your Project URL and anon public key (Project Settings > API) below.
+  const SUPABASE_URL = 'https://uhyxsgyawephzdyualyt.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVoeXhzZ3lhd2VwaHpkeXVhbHl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM1NzI5OTUsImV4cCI6MjA5OTE0ODk5NX0.kf9GBKzToOx38H3CIlOdYVH0cj3891tbtMnUfxx76F8';
+
+  const sb = (SUPABASE_URL.startsWith('http') && window.supabase)
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  let leaderboardChannel = null;
+  let lastElapsedMs = null;
+
+  const gridWrap = document.getElementById('gridWrap');
+  const timerEl = document.getElementById('timer');
+  const timerValueEl = document.getElementById('timerValue');
+  const scoreEl = document.getElementById('score');
+  const scoreTotalEl = document.getElementById('scoreTotal');
+  const mistakesEl = document.getElementById('mistakes');
+  const progressEl = document.getElementById('progress');
+  const totalEl = document.getElementById('total');
+  const resetBtn = document.getElementById('resetBtn');
+  const randomizeBtn = document.getElementById('randomizeBtn');
+  const gridSizeSelect = document.getElementById('gridSize');
+  const difficultySelect = document.getElementById('difficulty');
+  const overlay = document.getElementById('overlay');
+  const finalTimeEl = document.getElementById('finalTime');
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalScoreTotalEl = document.getElementById('finalScoreTotal');
+  const finalMistakesEl = document.getElementById('finalMistakes');
+  const playAgainBtn = document.getElementById('playAgainBtn');
+  const playerNameInput = document.getElementById('playerNameInput');
+  const submitScoreBtn = document.getElementById('submitScoreBtn');
+  const submitStatusEl = document.getElementById('submitStatus');
+  const viewLeaderboardBtn = document.getElementById('viewLeaderboardBtn');
+  const showLeaderboardBtn = document.getElementById('showLeaderboardBtn');
+  const backToGridBtn = document.getElementById('backToGridBtn');
+  const leaderboardView = document.getElementById('leaderboardView');
+  const leaderboardBody = document.getElementById('leaderboardBody');
+  const leaderboardTable = document.getElementById('leaderboardTable');
+  const leaderboardEmpty = document.getElementById('leaderboardEmpty');
+  const leaderboardError = document.getElementById('leaderboardError');
+  const leaderboardSizeNote = document.getElementById('leaderboardSizeNote');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+
+  function updateThemeButton() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    themeToggleBtn.textContent = isDark ? '☀️ Light' : '🌙 Dark';
+  }
+
+  function toggleTheme() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const next = isDark ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('theme', next);
+    updateThemeButton();
+  }
+
+  themeToggleBtn.addEventListener('click', toggleTheme);
+  updateThemeButton();
+
+  (function initStarCanvas() {
+    const canvas = document.getElementById('starCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Real constellations, hand-plotted in a 0-1000 x 0-800 reference frame.
+    const CONSTELLATIONS = [
+      { // Cassiopeia
+        points: [[150,60],[270,90],[390,50],[510,80],[620,60]],
+        lines: [[[150,60],[270,90],[390,50],[510,80],[620,60]]]
+      },
+      { // Big Dipper / Ursa Major
+        points: [[650,110],[740,120],[750,200],[660,210],[815,100],[880,85],[940,105]],
+        lines: [
+          [[650,110],[740,120],[750,200],[660,210],[650,110]],
+          [[740,120],[815,100],[880,85],[940,105]]
+        ]
+      },
+      { // Orion
+        points: [[110,410],[230,400],[140,500],[180,510],[220,500],[120,610],[240,615]],
+        lines: [
+          [[110,410],[230,400]],
+          [[110,410],[140,500]],
+          [[230,400],[220,500]],
+          [[140,500],[180,510],[220,500]],
+          [[140,500],[120,610]],
+          [[220,500],[240,615]]
+        ]
+      },
+      { // Southern Cross (Crux)
+        points: [[760,420],[780,610],[700,500],[860,485],[775,520]],
+        lines: [
+          [[760,420],[780,610]],
+          [[700,500],[860,485]]
+        ]
+      }
+    ];
+
+    let stars = [];
+    let w = 0, h = 0, dpr = 1;
+
+    function drawGlowDot(x, y, r, alpha, glow) {
+      if (glow) {
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,255,255,' + (alpha * 0.35) + ')';
+        ctx.shadowColor = 'rgba(210,220,255,0.9)';
+        ctx.shadowBlur = r * 5;
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      } else {
+        ctx.beginPath();
+        ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function generateStars() {
+      const density = 950; // px^2 per star -- higher = fewer stars
+      const count = Math.max(300, Math.floor((w * h) / density));
+      stars = [];
+      for (let i = 0; i < count; i++) {
+        const big = Math.random() < 0.06;
+        stars.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: big ? 1 + Math.random() * 1.1 : 0.25 + Math.random() * 0.55,
+          a: big ? 0.75 + Math.random() * 0.25 : 0.3 + Math.random() * 0.55,
+          glow: big
+        });
+      }
+    }
+
+    function drawConstellations() {
+      const scaleX = w / 1000;
+      const scaleY = h / 800;
+      ctx.strokeStyle = 'rgba(255,255,255,0.32)';
+      ctx.lineWidth = 1.1;
+      CONSTELLATIONS.forEach(c => {
+        c.lines.forEach(seg => {
+          ctx.beginPath();
+          seg.forEach(([px, py], i) => {
+            const x = px * scaleX, y = py * scaleY;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        });
+        c.points.forEach(([px, py]) => {
+          drawGlowDot(px * scaleX, py * scaleY, 2.6, 0.95, true);
+        });
+      });
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+      stars.forEach(s => drawGlowDot(s.x, s.y, s.r, s.a, s.glow));
+      drawConstellations();
+    }
+
+    function resize() {
+      dpr = window.devicePixelRatio || 1;
+      w = window.innerWidth;
+      h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = w + 'px';
+      canvas.style.height = h + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      generateStars();
+      draw();
+    }
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 150);
+    });
+
+    resize();
+  })();
+
+  const MODE_LABELS = { easy: 'Easy', hard: 'Hard' };
+
+  let size = parseInt(gridSizeSelect.value, 10);
+  let mode = difficultySelect.value;
+  let timerInterval = null;
+  let startTime = null;
+  let timerStarted = false;
+  let correctCount = 0;
+  let wrongLockedCount = 0;
+  let mistakeCount = 0;
+  let totalCells = size * size;
+  let inputs = []; // 2D array [row][col] of input elements
+  let rowOrder = [];
+  let colOrder = [];
+  let lastScore = null;
+  let lastMode = null;
+  let lastGridSize = null;
+
+  function sequentialOrder(n) {
+    return Array.from({ length: n }, (_, i) => i + 1);
+  }
+
+  function shuffledOrder(n) {
+    const arr = sequentialOrder(n);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function formatTime(ms) {
+    const totalTenths = Math.floor(ms / 100);
+    const tenths = totalTenths % 10;
+    const totalSeconds = Math.floor(totalTenths / 10);
+    const seconds = totalSeconds % 60;
+    const minutes = Math.floor(totalSeconds / 60);
+    return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0') + '.' + tenths;
+  }
+
+  function startTimer() {
+    if (timerStarted) return;
+    timerStarted = true;
+    startTime = Date.now();
+    timerEl.classList.add('running');
+    timerInterval = setInterval(() => {
+      timerValueEl.textContent = formatTime(Date.now() - startTime);
+    }, 100);
+  }
+
+  function stopTimer() {
+    if (timerInterval) clearInterval(timerInterval);
+    timerInterval = null;
+    timerEl.classList.remove('running');
+    return startTime ? Date.now() - startTime : 0;
+  }
+
+  function buildGrid(n) {
+    size = n;
+    rowOrder = (mode === 'hard') ? shuffledOrder(size) : sequentialOrder(size);
+    colOrder = (mode === 'hard') ? shuffledOrder(size) : sequentialOrder(size);
+    renderGrid();
+  }
+
+  function randomizeHeadings() {
+    mode = 'hard';
+    difficultySelect.value = 'hard';
+    rowOrder = shuffledOrder(size);
+    colOrder = shuffledOrder(size);
+    renderGrid();
+  }
+
+  function renderGrid() {
+    totalCells = size * size;
+    totalEl.textContent = totalCells;
+    scoreTotalEl.textContent = totalCells;
+    finalScoreTotalEl.textContent = totalCells;
+    inputs = [];
+    correctCount = 0;
+    wrongLockedCount = 0;
+    mistakeCount = 0;
+    timerStarted = false;
+    startTime = null;
+    stopTimer();
+    timerValueEl.textContent = '00:00.0';
+    scoreEl.textContent = '0';
+    mistakesEl.textContent = '0';
+    progressEl.textContent = '0';
+    overlay.classList.remove('show');
+    lastElapsedMs = null;
+    lastScore = null;
+    lastMode = null;
+    lastGridSize = null;
+    playerNameInput.value = '';
+    submitStatusEl.textContent = '';
+    submitStatusEl.classList.remove('error');
+    submitScoreBtn.disabled = false;
+    gridSizeSelect.disabled = false;
+    difficultySelect.disabled = false;
+
+    const table = document.createElement('table');
+
+    const headRow = document.createElement('tr');
+    const corner = document.createElement('th');
+    corner.className = 'corner';
+    corner.textContent = 'X';
+    headRow.appendChild(corner);
+    for (let c = 1; c <= size; c++) {
+      const th = document.createElement('th');
+      th.textContent = colOrder[c - 1];
+      headRow.appendChild(th);
+    }
+    table.appendChild(headRow);
+
+    for (let r = 1; r <= size; r++) {
+      const tr = document.createElement('tr');
+      const rowHeader = document.createElement('th');
+      rowHeader.textContent = rowOrder[r - 1];
+      tr.appendChild(rowHeader);
+
+      const rowInputs = [];
+      for (let c = 1; c <= size; c++) {
+        const td = document.createElement('td');
+        const input = document.createElement('input');
+        input.setAttribute('inputmode', 'numeric');
+        input.setAttribute('autocomplete', 'off');
+        input.dataset.row = r;
+        input.dataset.col = c;
+        input.dataset.answer = rowOrder[r - 1] * colOrder[c - 1];
+        input.maxLength = String(size * size).length;
+
+        input.addEventListener('input', onCellInput);
+        input.addEventListener('keydown', onCellKeydown);
+
+        td.appendChild(input);
+        tr.appendChild(td);
+        rowInputs.push(input);
+      }
+      inputs.push(rowInputs);
+      table.appendChild(tr);
+    }
+
+    gridWrap.innerHTML = '';
+    gridWrap.appendChild(table);
+  }
+
+  function focusNextEmpty(row, col) {
+    // scan reading order starting just after this cell
+    for (let r = row; r <= size; r++) {
+      const startC = (r === row) ? col + 1 : 1;
+      for (let c = startC; c <= size; c++) {
+        const cell = inputs[r - 1][c - 1];
+        if (!cell.disabled) {
+          cell.focus();
+          return;
+        }
+      }
+    }
+    // wrap around from the beginning if none found after
+    for (let r = 1; r <= size; r++) {
+      for (let c = 1; c <= size; c++) {
+        const cell = inputs[r - 1][c - 1];
+        if (!cell.disabled) {
+          cell.focus();
+          return;
+        }
+      }
+    }
+  }
+
+  function onCellKeydown(e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const row = parseInt(e.target.dataset.row, 10);
+      const col = parseInt(e.target.dataset.col, 10);
+      focusNextEmpty(row, col);
+    }
+  }
+
+  function onCellInput(e) {
+    const input = e.target;
+    // strip non-digits
+    input.value = input.value.replace(/[^0-9]/g, '');
+
+    if (!timerStarted && input.value.length > 0) {
+      startTimer();
+    }
+
+    const answer = input.dataset.answer;
+    const td = input.parentElement;
+
+    if (input.value.length === 0) {
+      td.classList.remove('error', 'correct');
+      return;
+    }
+
+    if (input.value === answer) {
+      lockCell(input, td, true);
+      return;
+    }
+
+    if (input.value.length >= answer.length) {
+      mistakeCount++;
+      mistakesEl.textContent = mistakeCount;
+
+      if (mode === 'easy') {
+        // show the error, then reveal the correct answer and move on
+        td.classList.add('error');
+        setTimeout(() => {
+          input.value = answer;
+          lockCell(input, td, false);
+        }, 450);
+      } else {
+        // hard: no feedback at all until the grid is complete
+        lockCell(input, td, false, { silent: true });
+      }
+    } else {
+      td.classList.remove('error');
+    }
+  }
+
+  function lockCell(input, td, isCorrect, opts) {
+    opts = opts || {};
+    input.disabled = true;
+
+    if (isCorrect) {
+      td.classList.remove('error');
+      td.classList.add('correct');
+      correctCount++;
+    } else {
+      wrongLockedCount++;
+      if (opts.silent) {
+        td.dataset.wrong = 'true';
+      } else {
+        td.classList.add('error');
+      }
+    }
+
+    scoreEl.textContent = correctCount;
+    progressEl.textContent = correctCount + wrongLockedCount;
+
+    const row = parseInt(input.dataset.row, 10);
+    const col = parseInt(input.dataset.col, 10);
+
+    if (correctCount + wrongLockedCount >= totalCells) {
+      finishGrid();
+    } else {
+      focusNextEmpty(row, col);
+    }
+  }
+
+  function finishGrid() {
+    const elapsed = stopTimer();
+    lastElapsedMs = elapsed;
+    lastScore = correctCount;
+    lastMode = mode;
+    lastGridSize = size;
+    gridSizeSelect.disabled = true;
+    difficultySelect.disabled = true;
+
+    if (mode === 'hard') {
+      // reveal every cell that was silently marked wrong
+      gridWrap.querySelectorAll('td[data-wrong="true"] input').forEach((inp) => {
+        inp.value = inp.dataset.answer;
+        inp.parentElement.classList.add('error');
+      });
+    }
+
+    finalTimeEl.textContent = formatTime(elapsed);
+    finalScoreEl.textContent = correctCount;
+    finalScoreTotalEl.textContent = totalCells;
+    finalMistakesEl.textContent = mistakeCount;
+    setTimeout(() => overlay.classList.add('show'), 200);
+  }
+
+  async function submitScore() {
+    const name = playerNameInput.value.trim();
+    if (!name) {
+      submitStatusEl.textContent = 'Please enter your first name.';
+      submitStatusEl.classList.add('error');
+      return;
+    }
+    if (lastElapsedMs === null) return;
+
+    if (!sb) {
+      submitStatusEl.textContent = 'Leaderboard not configured yet.';
+      submitStatusEl.classList.add('error');
+      return;
+    }
+
+    submitScoreBtn.disabled = true;
+    submitStatusEl.classList.remove('error');
+    submitStatusEl.textContent = 'Saving...';
+
+    const { error } = await sb.from('leaderboard').insert({
+      name: name,
+      time_ms: lastElapsedMs,
+      grid_size: lastGridSize,
+      mode: lastMode,
+      score: lastScore
+    });
+
+    if (error) {
+      submitStatusEl.textContent = 'Could not save score. Try again.';
+      submitStatusEl.classList.add('error');
+      submitScoreBtn.disabled = false;
+    } else {
+      submitStatusEl.textContent = 'Score saved!';
+    }
+  }
+
+  async function loadLeaderboard() {
+    leaderboardSizeNote.textContent = size + ' x ' + size + ' grid · ' + MODE_LABELS[mode];
+    leaderboardError.style.display = 'none';
+    leaderboardEmpty.style.display = 'none';
+    leaderboardTable.style.display = '';
+    leaderboardBody.innerHTML = '<tr><td colspan="4" style="text-align:center; color:#777;">Loading...</td></tr>';
+
+    if (!sb) {
+      leaderboardTable.style.display = 'none';
+      leaderboardError.style.display = 'block';
+      leaderboardError.textContent = 'Leaderboard not configured yet. Add your Supabase URL and key in the script.';
+      return;
+    }
+
+    const { data, error } = await sb
+      .from('leaderboard')
+      .select('name, time_ms, score')
+      .eq('grid_size', size)
+      .eq('mode', mode)
+      .order('time_ms', { ascending: true })
+      .limit(10);
+
+    if (error) {
+      leaderboardTable.style.display = 'none';
+      leaderboardError.style.display = 'block';
+      leaderboardError.textContent = 'Could not load leaderboard.';
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      leaderboardTable.style.display = 'none';
+      leaderboardEmpty.style.display = 'block';
+      return;
+    }
+
+    leaderboardBody.innerHTML = '';
+    data.forEach((row, i) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td class="rank">' + (i + 1) + '</td>' +
+        '<td></td>' +
+        '<td class="score-cell">' + row.score + '/' + totalCells + '</td>' +
+        '<td class="time-cell">' + formatTime(row.time_ms) + '</td>';
+      tr.children[1].textContent = row.name;
+      leaderboardBody.appendChild(tr);
+    });
+  }
+
+  function subscribeLeaderboard() {
+    unsubscribeLeaderboard();
+    if (!sb) return;
+    leaderboardChannel = sb
+      .channel('leaderboard-updates')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'leaderboard' }, () => {
+        loadLeaderboard();
+      })
+      .subscribe();
+  }
+
+  function unsubscribeLeaderboard() {
+    if (leaderboardChannel && sb) {
+      sb.removeChannel(leaderboardChannel);
+      leaderboardChannel = null;
+    }
+  }
+
+  function showLeaderboard() {
+    overlay.classList.remove('show');
+    document.body.classList.add('leaderboard-open');
+    leaderboardView.classList.add('show');
+    loadLeaderboard();
+    subscribeLeaderboard();
+  }
+
+  function backToGrid() {
+    unsubscribeLeaderboard();
+    leaderboardView.classList.remove('show');
+    document.body.classList.remove('leaderboard-open');
+  }
+
+  resetBtn.addEventListener('click', () => buildGrid(size));
+  randomizeBtn.addEventListener('click', randomizeHeadings);
+  playAgainBtn.addEventListener('click', () => buildGrid(size));
+  gridSizeSelect.addEventListener('change', () => buildGrid(parseInt(gridSizeSelect.value, 10)));
+  difficultySelect.addEventListener('change', () => {
+    mode = difficultySelect.value;
+    buildGrid(size);
+  });
+  submitScoreBtn.addEventListener('click', submitScore);
+  viewLeaderboardBtn.addEventListener('click', showLeaderboard);
+  showLeaderboardBtn.addEventListener('click', showLeaderboard);
+  backToGridBtn.addEventListener('click', backToGrid);
+
+  buildGrid(size);
+</script>
+</body>
+</html>
